@@ -21,6 +21,7 @@ import GookjinDecisionPanel from '../components/GookjinDecisionPanel';
 import HumanHandRow from '../components/HumanHandRow';
 import Loading from '../components/Loading';
 import MultiplayerLobby from '../components/MultiplayerLobby';
+import RoomVoiceMuteButton from '../components/RoomVoiceMuteButton';
 import PointValueSelector from '../components/PointValueSelector';
 import RoundResultOverlay, { type MoneyTransfer } from '../components/RoundResultOverlay';
 import ShakeDecisionPanel from '../components/ShakeDecisionPanel';
@@ -1183,7 +1184,10 @@ export default function GamePage() {
   if (!profile) return <Loading />;
   if (multiplayer.enabled && !game) {
     if (multiplayer.status === 'waiting') return <main className="multiplayer-waiting"><div><p>상대가 들어올 때까지 기다려 주세요</p><strong>{multiplayer.code}</strong>{multiplayer.addresses.length > 0 && <p>{multiplayer.addresses.map(ip => `http://${ip}:${window.location.port || '5234'}/matgo/play?multi=1`).join(' · ')}</p>}</div></main>;
-    if (multiplayer.status === 'ready') return <Loading />;
+    if (multiplayer.status === 'ready') return <>
+      <Loading />
+      {multiplayer.voiceOn && <div className="multiplayer-banner multiplayer-banner-fixed"><span>통화</span><RoomVoiceMuteButton muted={multiplayer.voiceMuted} onToggle={multiplayer.toggleVoiceMute} /></div>}
+    </>;
     return <MultiplayerLobby error={multiplayer.error} addresses={multiplayer.addresses} onCreate={multiplayer.createRoom} onJoin={multiplayer.joinRoom} onSolo={() => navigate('/matgo/play?solo=1')} />;
   }
   if (!game || !profile) return <Loading />;
@@ -1201,7 +1205,7 @@ export default function GamePage() {
     : null;
   const showPlayHints = started && !busy && !dealing && !floorCardChoice && !bombChoice && !shakeChoice && !gookjinChoiceOpen && game.phase === 'playing' && game.currentPlayer === 'human';
   return <div className={viewportFit.className} style={viewportFit.style}>
-    {multiplayer.seat && <p className="multiplayer-banner">같이 하기 {multiplayer.code}{multiplayer.error ? ` · ${multiplayer.error}` : ''}</p>}
+    {multiplayer.seat && <div className="multiplayer-banner"><span>같이 하기 {multiplayer.code}{multiplayer.error ? ` · ${multiplayer.error}` : ''}</span>{multiplayer.voiceOn && <RoomVoiceMuteButton muted={multiplayer.voiceMuted} onToggle={multiplayer.toggleVoiceMute} />}</div>}
     <main className="game-table">
       <section className="game-field">
         {dealing && <DealAnimation />}

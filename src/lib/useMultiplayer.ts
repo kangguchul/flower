@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type { GameState } from '../engine/types';
 import { viewForSeat, type DrawChoiceRequest, type GuestAction, type Seat } from './multiplayerView';
+import { joinRoomVoice, packVoiceSignal, prepareRoomVoice, voiceSignalFromMessage, type RoomVoice } from './roomVoice';
 
 export type MultiplayerStatus = 'off' | 'lobby' | 'waiting' | 'ready' | 'closed';
 
@@ -22,6 +23,34 @@ export function useMultiplayer(enabled: boolean) {
   const [incomingState, setIncomingState] = useState<GameState | null>(null);
   const [incomingAction, setIncomingAction] = useState<IncomingAction | null>(null);
   const [choiceRequest, setChoiceRequest] = useState<DrawChoiceRequest | null>(null);
+  const [voiceOn, setVoiceOn] = useState(false);
+  const [voiceMuted, setVoiceMuted] = useState(false);
+  const voiceRef = useRef<RoomVoice | null>(null);
+
+  const stopVoice = useCallback(() => {
+    voiceRef.current?.close();
+    voiceRef.current = null;
+    setVoiceOn(false);
+    setVoiceMuted(false);
+  }, []);
+
+  const startVoice = useCallback((nextSeat: Seat) => {
+    if (voiceRef.current) return;
+    const session = joinRoomVoice({
+      offerer: nextSeat === 'host',
+      send: signal => {
+        const socket = socketRef.current;
+        if (!socket || socket.readyState !== WebSocket.OPEN) return;
+        socket.send(JSON.stringify(packVoiceSignal(signal)));
+      }
+    });
+    voiceRef.current = session;
+    setVoiceOn(true);
+    setVoiceMuted(false);
+    if (nextSeat === 'host') session.negotiate();
+  }, []);
+
+  useEffect(() => stopVoice, [stopVoice]);
 
   useEffect(() => {
     if (!enabled) return;
@@ -51,6 +80,9 @@ export function useMultiplayer(enabled: boolean) {
         action?: GuestAction;
         id?: string;
         choice?: DrawChoiceRequest;
+        kind?: string;
+        sdp?: string;
+        candidate?: RTCIceCandidateInit | null;
       };
       if (message.type === 'created') {
         setSeat('host');
@@ -59,11 +91,16 @@ export function useMultiplayer(enabled: boolean) {
         setStatus('waiting');
         setError('');
       } else if (message.type === 'joined') {
-        setSeat(message.seat ?? null);
+        const nextSeat = message.seat ?? null;
+        setSeat(nextSeat);
         setCode(message.code ?? '');
         setNames({ host: message.hostName ?? '나', guest: message.guestName ?? '상대' });
         setStatus('ready');
         setError('');
+        if (nextSeat) startVoice(nextSeat);
+      } else if (message.type === 'signal') {
+        const signal = voiceSignalFromMessage(message);
+        if (signal) voiceRef.current?.handleSignal(signal);
       } else if (message.type === 'state' && message.state) {
         const revision = message.revision ?? 0;
         if (revision < seenRevisionRef.current) return;
@@ -77,15 +114,21 @@ export function useMultiplayer(enabled: boolean) {
       } else if (message.type === 'error') {
         setError(message.message ?? '방에 들어가지 못했습니다.');
       } else if (message.type === 'closed') {
+        stopVoice();
         setStatus('closed');
         setError(message.message ?? '상대가 나갔습니다.');
       }
     };
     socket.onerror = () => setError('같이 하기 연결이 되지 않았습니다. 개발 서버를 다시 실행해 주세요.');
+    socket.onclose = () => {
+      if (socketRef.current !== socket) return;
+      stopVoice();
+    };
     return socket;
-  }, []);
+  }, [startVoice, stopVoice]);
 
   const createRoom = useCallback((name: string) => {
+    prepareRoomVoice();
     const socket = connect();
     const payload = JSON.stringify({ type: 'create', name });
     if (socket.readyState === WebSocket.OPEN) socket.send(payload);
@@ -93,6 +136,7 @@ export function useMultiplayer(enabled: boolean) {
   }, [connect]);
 
   const joinRoom = useCallback((roomCode: string, name: string) => {
+    prepareRoomVoice();
     const socket = connect();
     const payload = JSON.stringify({ type: 'join', code: roomCode.trim().toUpperCase(), name });
     if (socket.readyState === WebSocket.OPEN) socket.send(payload);
@@ -124,14 +168,24 @@ export function useMultiplayer(enabled: boolean) {
 
   const clearAction = useCallback(() => setIncomingAction(null), []);
 
+  const toggleVoiceMute = useCallback(() => {
+    setVoiceMuted(current => {
+      const next = !current;
+      voiceRef.current?.setMuted(next);
+      return next;
+    });
+  }, []);
+
   const leave = useCallback(() => {
+    stopVoice();
     socketRef.current?.close();
     socketRef.current = null;
-  }, []);
+  }, [stopVoice]);
 
   return {
     enabled, status, seat, code, names, error, addresses,
     incomingState, incomingAction, choiceRequest,
+    voiceOn, voiceMuted, toggleVoiceMute,
     createRoom, joinRoom, sendState, sendAction, sendChoiceRequest, clearAction, leave
   };
 }

@@ -982,7 +982,10 @@ button.hwatu-card:disabled { filter: saturate(.82); }
 .multiplayer-lobby input { min-height: 48px; padding: 0 12px; border: 0; border-radius: 10px; font-size: 1.2rem; }
 .multiplayer-address, .multiplayer-error { margin: 0; font-size: .92rem; line-height: 1.45; }
 .multiplayer-error { color: #ffd0c8; }
-.multiplayer-banner { position: absolute; z-index: 30; top: 8px; left: 50%; margin: 0; padding: 6px 12px; border-radius: 999px; background: rgba(7, 57, 95, .92); color: white; font-size: .85rem; font-weight: 800; transform: translateX(-50%); }
+.multiplayer-banner { position: absolute; z-index: 30; top: 8px; left: 50%; display: flex; align-items: center; gap: 8px; margin: 0; padding: 6px 8px 6px 12px; border-radius: 999px; background: rgba(7, 57, 95, .92); color: white; font-size: .85rem; font-weight: 800; transform: translateX(-50%); white-space: nowrap; }
+.multiplayer-banner-fixed { position: fixed; }
+.room-voice-mute { min-height: 32px; padding: 0 10px; border: 0; border-radius: 999px; background: #1f8f4a; color: white; font: inherit; font-size: .78rem; font-weight: 800; cursor: pointer; }
+.room-voice-mute.is-muted { background: #8d3b32; }
 .multiplayer-waiting { min-height: 100dvh; display: grid; place-items: center; background: #317900; color: white; text-align: center; }
 .multiplayer-waiting strong { font-size: clamp(2.4rem, 8vw, 4rem); letter-spacing: .2em; }
 

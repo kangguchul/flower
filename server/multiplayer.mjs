@@ -20,6 +20,40 @@ function closeRoom(room, message) {
   rooms.delete(room.code);
 }
 
+function iceCandidate(value) {
+  if (value == null) return null;
+  if (typeof value !== 'object' || typeof value.candidate !== 'string' || value.candidate.length === 0) return undefined;
+  const candidate = { candidate: value.candidate };
+  if (typeof value.sdpMid === 'string') candidate.sdpMid = value.sdpMid;
+  if (Number.isInteger(value.sdpMLineIndex)) candidate.sdpMLineIndex = value.sdpMLineIndex;
+  if (typeof value.usernameFragment === 'string') candidate.usernameFragment = value.usernameFragment;
+  return candidate;
+}
+
+export function voiceSignalMessage(message) {
+  if (!message || message.type !== 'signal') return null;
+  if (message.kind === 'offer' || message.kind === 'answer') {
+    if (typeof message.sdp !== 'string' || message.sdp.length === 0 || message.sdp.length > 20000) return null;
+    return { type: 'signal', kind: message.kind, sdp: message.sdp };
+  }
+  if (message.kind !== 'ice') return null;
+  if (message.candidate == null) return { type: 'signal', kind: 'ice', candidate: null };
+  const candidate = iceCandidate(message.candidate);
+  if (!candidate) return null;
+  return { type: 'signal', kind: 'ice', candidate };
+}
+
+export function forwardVoiceSignal(socket, message) {
+  const room = socket?.room;
+  if (!room) return false;
+  const signal = voiceSignalMessage(message);
+  if (!signal) return false;
+  const peer = socket.seat === 'host' ? room.guest : socket.seat === 'guest' ? room.host : null;
+  if (!peer || peer.readyState !== 1) return false;
+  send(peer, signal);
+  return true;
+}
+
 export function attachMultiplayer(webSocketServer) {
   webSocketServer.on('connection', socket => {
     socket.on('message', raw => {
@@ -62,6 +96,10 @@ export function attachMultiplayer(webSocketServer) {
 
       const room = socket.room;
       if (!room) return;
+      if (message.type === 'signal') {
+        forwardVoiceSignal(socket, message);
+        return;
+      }
       if (message.type === 'state' && socket.seat === 'host') {
         room.revision = Number(message.revision) || 0;
         if (room.guest) send(room.guest, { type: 'state', revision: room.revision, state: message.guestView });
